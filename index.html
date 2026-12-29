@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Build a monthly token vesting schedule. Set the allocation, cliff duration and upfront release, then inspect unlocked and remaining tokens month by month."
+    />
+    <title>Token unlock calculator and vesting schedule | Onchain Bureau</title>
+    <link rel="stylesheet" href="demo.css" />
+    <script src="model.js"></script>
+    <style>
+      body {
+        --accent: #b7c4ff;
+      }
+      article label {
+        justify-content: space-between;
+        margin-top: 15px;
+      }
+      article input[type="range"] {
+        width: 100%;
+      }
+      #total {
+        width: 48%;
+        height: 34px;
+        background: var(--bg);
+        color: var(--accent);
+        font: 16px var(--mono);
+        text-align: right;
+        border: 1px solid var(--line);
+        border-radius: 5px;
+        cursor: text;
+      }
+      #total:invalid {
+        border-color: var(--warm);
+      }
+      .number {
+        margin-top: 15px;
+        color: var(--accent);
+        overflow-wrap: anywhere;
+      }
+      #chart {
+        margin: 20px 0 7px;
+        height: 108px;
+        display: flex;
+        align-items: end;
+        gap: 2px;
+      }
+      #chart b {
+        flex: 1;
+        background: var(--accent);
+        min-height: 2px;
+      }
+      summary {
+        cursor: pointer;
+        color: var(--accent);
+      }
+      details {
+        overflow: auto;
+      }
+      table {
+        width: 100%;
+        margin-top: 15px;
+        font: 14px/2 var(--mono);
+        text-align: right;
+        border-spacing: 8px;
+      }
+      th:first-child,
+      td:first-child {
+        text-align: left;
+      }
+      tr[aria-current] {
+        color: var(--accent);
+        background: var(--surface);
+      }
+      article output {
+        order: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <a class="brand" href="https://onchainbureau.com/">
+          <svg
+            aria-hidden="true"
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 16 16"
+            width="32"
+            height="32"
+          >
+            <rect width="16" height="16" fill="#07090B" />
+            <path
+              fill="#F3F2ED"
+              d="M8,2L10.25,2C11.955,2 13,3.045 13,4.75L13,6.25L11.75,7.5L14,9L14,11.25C14,12.955 12.955,14 11.25,14L8,14ZM4.75,2L6,2L6,14L4.75,14C3.045,14 2,12.955 2,11.25L2,4.75C2,3.045 3.045,2 4.75,2Z"
+            />
+          </svg>
+          Onchain Bureau
+        </a>
+        <span class="tag">Token vesting / Demo</span>
+      </header>
+      <h1>After the cliff, <em>what unlocks?</em></h1>
+      <p class="lead">
+        Set the first release and split the balance across monthly installments. Move through the
+        schedule to see how much of one allocation is still locked.
+      </p>
+      <noscript>Turn on JavaScript to try the example.</noscript>
+      <div class="controls">
+        <label for="month">Months since grant</label>
+        <input type="range" id="month" min="0" max="30" value="12" />
+        <output for="month" id="cursor"></output>
+        <div class="choice" role="group" aria-label="Jump to month">
+          <button id="atCliff">Cliff</button><button id="end">End</button>
+        </div>
+      </div>
+      <div class="grid">
+        <article>
+          <h2>Vesting terms</h2>
+          <label for="total"
+            >Total tokens
+            <input id="total" type="number" min="1" max="1000000000" required value="1200000" />
+          </label>
+          <label for="cliff">Cliff length <output for="cliff" id="wait"></output></label>
+          <input id="cliff" type="range" min="0" max="24" value="6" />
+          <label for="percent">Released at cliff <output for="percent" id="share"></output></label>
+          <input id="percent" type="range" min="0" max="100" value="20" />
+          <label for="months">Months after cliff <output for="months" id="term"></output></label>
+          <input id="months" type="range" min="1" max="48" value="24" />
+        </article>
+        <article>
+          <div class="row">
+            <h2>Unlocked to date</h2>
+            <span class="tag" id="ratio"></span>
+          </div>
+          <div class="number" id="unlocked"></div>
+          <p id="locked"></p>
+          <div id="chart" aria-hidden="true"></div>
+          <div class="row label"><span>Grant</span><span id="last"></span></div>
+          <p class="math" id="release"></p>
+        </article>
+      </div>
+      <p id="result" class="result" role="status"></p>
+      <p class="note">
+        Month zero is the grant date. Monthly installments start one month after the cliff.
+        Fractions carry forward until they form whole tokens. This fictional schedule models one
+        grant and makes no assumptions about sales or circulating supply.
+      </p>
+      <details>
+        <summary>Inspect the monthly schedule</summary>
+        <table>
+          <thead>
+            <tr>
+              <th>Month</th>
+              <th>Release</th>
+              <th>Unlocked</th>
+              <th>Locked</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </details>
+    </main>
+    <footer>
+      <p>
+        Want the rest of the code?
+        <a href="mailto:info@onchainbureau.com?subject=GitHub%20%2F%20token-unlock-calculator"
+          >Email Onchain Bureau</a
+        >
+        or ask about joining <a href="https://t.me/web3bdhub">Web3 BD Hub</a> by referral.
+      </p>
+      <a href="https://nova.onchainbureau.com/">Rehearse a launch with NOVA ↗</a>
+    </footer>
+    <script>
+      const get = (id) => document.getElementById(id);
+      const count = (n) => n.toLocaleString("en-US");
+      const value = (id) => Number(get(id).value);
+      function render() {
+        const total = value("total");
+        const cliff = value("cliff");
+        const months = value("months");
+        const percent = value("percent");
+        const end = cliff + months;
+        get("month").max = end;
+        const month = value("month");
+        get("cursor").value = month + " / " + end;
+        get("wait").value = cliff + " mo";
+        get("share").value = percent + "%";
+        get("term").value = months + " mo";
+        get("atCliff").setAttribute("aria-pressed", month === cliff);
+        get("end").setAttribute("aria-pressed", month === end);
+        get("rows").replaceChildren();
+        get("chart").replaceChildren();
+        if (!get("total").validity.valid) {
+          for (const id of ["ratio", "unlocked", "locked", "last", "release"])
+            get(id).textContent = "—";
+          get("result").textContent =
+            "Enter a whole allocation between 1 and 1,000,000,000 tokens.";
+          return;
+        }
+
+        const rows = schedule(total, cliff, percent, months);
+        const current = rows[month];
+        const next = rows.find((row) => row.month > month && row.release);
+        get("unlocked").textContent = count(current.unlocked);
+        get("ratio").textContent = ((100 * current.unlocked) / total).toFixed(1) + "%";
+        get("locked").textContent = count(current.locked) + " still locked";
+        get("last").textContent = "Month " + end;
+        get("release").textContent = "Month " + month + " · +" + count(current.release) + " tokens";
+        get("result").textContent =
+          "Month " +
+          month +
+          " · " +
+          count(current.unlocked) +
+          " tokens unlocked. " +
+          (next
+            ? "The next release adds " + count(next.release) + " in month " + next.month + "."
+            : "The entire grant has vested.");
+        for (const row of rows) {
+          const bar = document.createElement("b");
+          bar.style.height = (100 * row.unlocked) / total + "%";
+          if (row === current) bar.style.background = "var(--warm)";
+          if (row.month > month) bar.style.opacity = "0.3";
+          get("chart").append(bar);
+          const tr = get("rows").insertRow();
+          if (row === current) tr.setAttribute("aria-current", "true");
+          for (const number of [row.month, row.release, row.unlocked, row.locked]) {
+            tr.insertCell().textContent = count(number);
+          }
+        }
+      }
+      get("atCliff").onclick = () => {
+        get("month").value = value("cliff");
+        render();
+      };
+      get("end").onclick = () => {
+        get("month").value = get("month").max;
+        render();
+      };
+      for (const input of document.querySelectorAll("input")) input.oninput = render;
+      render();
+    </script>
+  </body>
+</html>
